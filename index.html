@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Batch Background Expander</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+        /* Drop Zone */
+        #drop-zone {
+            border: 2px dashed #cbd5e1;
+            border-radius: 0.75rem;
+            padding: 40px;
+            text-align: center;
+            color: #64748b;
+            cursor: pointer;
+            transition: background 0.3s, border-color 0.3s;
+        }
+        #drop-zone.dragover {
+            background: #f1f5f9;
+            border-color: #1e293b;
+            color: #0f172a;
+        }
+    </style>
+</head>
+<body class="bg-gray-100 text-gray-800">
+    <div class="container mx-auto p-4 md:p-8 max-w-7xl">
+        <header class="text-center mb-8">
+            <h1 class="text-3xl md:text-4xl font-bold text-gray-900">Batch Background Expander</h1>
+            <!-- ✅ Updated max to 50 -->
+            <p class="text-gray-600 mt-2">Upload up to 50 images to expand their backgrounds to 1600x1000.</p>
+        </header>
+        <main class="bg-white rounded-xl shadow-lg p-6 md:p-8 space-y-6">
+            <!-- Step 1: Upload -->
+            <div id="upload-section">
+                <h2 class="text-xl font-semibold mb-3 text-gray-700">Step 1: Upload Your Images</h2>
+                <div id="drop-zone">
+                    <input type="file" id="image-loader" class="hidden" accept="image/*" multiple>
+                    <!-- ✅ Updated button label -->
+                    <button id="upload-button" class="bg-indigo-600 text-white font-bold py-2 px-4 rounded-lg hover:bg-indigo-700 transition-colors">
+                        Select Images (up to 50)
+                    </button>
+                    <p class="mt-3 text-sm">or drag & drop your images here</p>
+                    <p id="file-info" class="mt-3 text-sm text-gray-500">No files selected.</p>
+                    <!-- File list and action buttons -->
+                    <div id="file-actions" class="hidden mt-4 text-left max-h-48 overflow-y-auto">
+                        <ul id="file-list" class="list-disc list-inside text-gray-600"></ul>
+                    </div>
+                    <div id="start-clear-buttons" class="hidden mt-4 space-x-4">
+                        <button id="clear-button" class="bg-red-500 text-white font-bold py-2 px-4 rounded-lg hover:bg-red-600 transition-colors">Clear Selection</button>
+                        <button id="start-button" class="bg-green-600 text-white font-bold py-2 px-4 rounded-lg hover:bg-green-700 transition-colors">Expand All Images</button>
+                    </div>
+                </div>
+            </div>
+            <!-- Step 2: Result -->
+            <div id="result-section" class="hidden space-y-4">
+                <div class="flex items-center justify-between">
+                    <h2 class="text-xl font-semibold text-gray-700">Step 2: Download Your Images</h2>
+                    <div class="space-x-2">
+                        <button id="download-all-button" class="bg-purple-600 text-white font-bold py-2 px-6 rounded-lg hover:bg-purple-700 transition-all text-base">Download All</button>
+                        <button id="restart-button-2" class="bg-red-600 text-white font-bold py-2 px-6 rounded-lg hover:bg-red-700 transition-all text-base">Start Over</button>
+                    </div>
+                </div>
+                <p class="text-sm text-gray-600">Your images have been processed. Download them below.</p>
+                <div id="result-gallery" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6"></div>
+            </div>
+        </main>
+    </div>
+    <script>
+        // DOM Elements
+        const uploadButton = document.getElementById('upload-button');
+        const imageLoader = document.getElementById('image-loader');
+        const fileInfo = document.getElementById('file-info');
+        const fileActions = document.getElementById('file-actions');
+        const fileList = document.getElementById('file-list');
+        const startClearButtons = document.getElementById('start-clear-buttons');
+        const clearButton = document.getElementById('clear-button');
+        const startButton = document.getElementById('start-button');
+        const resultSection = document.getElementById('result-section');
+        const resultGallery = document.getElementById('result-gallery');
+        const restartButton2 = document.getElementById('restart-button-2');
+        const downloadAllButton = document.getElementById('download-all-button');
+        const dropZone = document.getElementById('drop-zone');
+
+        let loadedFiles = [];
+        const MAX_FILES = 50; // ✅ updated limit
+
+        // --- Event Listeners ---
+        uploadButton.addEventListener('click', () => imageLoader.click());
+        imageLoader.addEventListener('change', (e) => handleFileSelection(e.target.files));
+        clearButton.addEventListener('click', clearSelection);
+        startButton.addEventListener('click', processAllImages);
+        restartButton2.addEventListener('click', restartApp);
+        downloadAllButton.addEventListener('click', downloadAllImages);
+
+        resultGallery.addEventListener('click', (e) => {
+            if (e.target && e.target.classList.contains('download-button')) {
+                downloadImage(e.target);
+            }
+        });
+
+        // Drag & Drop events
+        dropZone.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            dropZone.classList.add('dragover');
+        });
+        dropZone.addEventListener('dragleave', () => {
+            dropZone.classList.remove('dragover');
+        });
+        dropZone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            dropZone.classList.remove('dragover');
+            if (e.dataTransfer.files.length > 0) {
+                handleFileSelection(e.dataTransfer.files);
+            }
+        });
+
+        function restartApp() {
+            resultSection.classList.add('hidden');
+            resultGallery.innerHTML = '';
+            clearSelection();
+        }
+        function clearSelection() {
+            imageLoader.value = '';
+            fileInfo.textContent = 'No files selected.';
+            fileActions.classList.add('hidden');
+            startClearButtons.classList.add('hidden');
+            fileList.innerHTML = '';
+            loadedFiles = [];
+        }
+        function handleFileSelection(files) {
+            if (!files || files.length === 0) return;
+
+            // ✅ Now allows up to 50 files
+            loadedFiles = Array.from(files).slice(0, MAX_FILES);
+
+            fileInfo.textContent = `${loadedFiles.length} image(s) selected.`;
+            fileList.innerHTML = '';
+            loadedFiles.forEach(file => {
+                const li = document.createElement('li');
+                li.textContent = file.name;
+                fileList.appendChild(li);
+            });
+            fileActions.classList.remove('hidden');
+            startClearButtons.classList.remove('hidden');
+        }
+        function processAllImages() {
+            if (loadedFiles.length === 0) {
+                alert("Please select some files first.");
+                return;
+            }
+            resultGallery.innerHTML = ''; 
+            resultSection.classList.remove('hidden');
+            startButton.disabled = true;
+            startButton.textContent = 'Processing...';
+            let processedCount = 0;
+            loadedFiles.forEach((file) => {
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    const img = new Image();
+                    img.onload = () => {
+                        const resultCard = createResultCard(img, file.name);
+                        resultGallery.appendChild(resultCard);
+                        processAndExpand(img, resultCard.querySelector('canvas'));
+                        processedCount++;
+                        if (processedCount === loadedFiles.length) {
+                            startButton.disabled = false;
+                            startButton.textContent = 'Expand All Images';
+                        }
+                    };
+                    img.src = e.target.result;
+                };
+                reader.readAsDataURL(file);
+            });
+        }
+        function createResultCard(image, fileName) {
+            const card = document.createElement('div');
+            card.className = 'border rounded-lg p-4 bg-gray-50 text-center space-y-3';
+            const title = document.createElement('h3');
+            title.className = 'font-semibold text-gray-800 truncate';
+            title.textContent = fileName;
+            card.appendChild(title);
+            const canvasContainer = document.createElement('div');
+            canvasContainer.className = 'bg-gray-200 p-2 rounded-md';
+            const canvas = document.createElement('canvas');
+            canvas.className = 'w-full h-auto shadow-inner rounded-md';
+            canvasContainer.appendChild(canvas);
+            card.appendChild(canvasContainer);
+            const button = document.createElement('button');
+            button.className = 'download-button w-full bg-blue-600 text-white font-bold py-2 px-4 rounded-lg hover:bg-blue-700 transition-colors';
+            button.textContent = 'Download';
+            button.dataset.fileName = fileName.split('.')[0];
+            card.appendChild(button);
+            return card;
+        }
+        function processAndExpand(imageElement, resultCanvas) {
+            const targetWidth = 1600;
+            const targetHeight = 1000;
+            resultCanvas.width = targetWidth;
+            resultCanvas.height = targetHeight;
+            const resultCtx = resultCanvas.getContext('2d');
+            const sampleSize = 100;
+            const backgroundSampleCanvas = document.createElement('canvas');
+            backgroundSampleCanvas.width = sampleSize;
+            backgroundSampleCanvas.height = sampleSize;
+            const backgroundSampleCtx = backgroundSampleCanvas.getContext('2d');
+            backgroundSampleCtx.drawImage(imageElement, 0, 0, sampleSize, sampleSize, 0, 0, sampleSize, sampleSize);
+            const backgroundPattern = resultCtx.createPattern(backgroundSampleCanvas, 'repeat');
+            resultCtx.fillStyle = backgroundPattern;
+            resultCtx.fillRect(0, 0, targetWidth, targetHeight);
+            const sourceWidth = imageElement.naturalWidth;
+            const sourceHeight = imageElement.naturalHeight;
+            const ratio = Math.min(targetWidth / sourceWidth, targetHeight / sourceHeight);
+            const drawWidth = sourceWidth * ratio;
+            const drawHeight = sourceHeight * ratio;
+            const xOffset = (targetWidth - drawWidth) / 2;
+            const yOffset = (targetHeight - drawHeight) / 2;
+            resultCtx.drawImage(imageElement, xOffset, yOffset, drawWidth, drawHeight);
+        }
+        function downloadImage(button) {
+            const card = button.closest('.border');
+            const canvas = card.querySelector('canvas');
+            const fileName = button.dataset.fileName || 'image';
+            const link = document.createElement('a');
+            link.download = `${fileName}-expanded-1600x1000.jpg`;
+            link.href = canvas.toDataURL('image/jpeg', 0.95);
+            link.click();
+        }
+        function downloadAllImages() {
+            const downloadButtons = document.querySelectorAll('#result-gallery .download-button');
+            if (downloadButtons.length === 0) {
+                alert("No images to download.");
+                return;
+            }
+            downloadButtons.forEach((button, index) => {
+                setTimeout(() => button.click(), index * 300);
+            });
+        }
+    </script>
+</body>
+</html>
